@@ -218,15 +218,103 @@ document.addEventListener('DOMContentLoaded', async () => {
   await fetchEmployees();
   initIosWheelItems();
 
-  const returnPage = sessionStorage.getItem('portalReturnPage') || localStorage.getItem('portalActivePage');
-  if (returnPage) {
-    sessionStorage.removeItem('portalReturnPage');
-    const adminOnlyPages = ['requests', 'domains', 'import'];
-    if (returnPage !== 'directory' && (!adminOnlyPages.includes(returnPage) || portalUserRole === 'admin') && typeof setPage === 'function') {
-      setPage(returnPage);
+  sessionStorage.removeItem('portalReturnPage');
+  localStorage.removeItem('portalActivePage');
+  if (typeof setPage === 'function') {
+    setPage('directory');
+  }
+  initScrollUpSearch();
+});
+
+function initScrollUpSearch() {
+  const searchBox = document.getElementById('searchBox');
+  const searchSlot = document.getElementById('searchBoxSlot');
+  const searchInput = document.getElementById('searchInput');
+  if (!searchBox || !searchSlot) return;
+
+  let lastSlotTop = searchSlot.getBoundingClientRect().top;
+
+  function syncSlotGeometry(rect) {
+    if (rect.width > 0) {
+      searchBox.style.setProperty('--search-slot-left', `${Math.max(12, Math.round(rect.left))}px`);
+      searchBox.style.setProperty('--search-slot-width', `${Math.round(rect.width)}px`);
+    }
+    const topbarEl = document.querySelector('.topbar');
+    if (topbarEl) {
+      const tbBottom = Math.round(topbarEl.getBoundingClientRect().bottom);
+      searchBox.style.setProperty('--topbar-bottom', `${tbBottom}px`);
     }
   }
-});
+
+  function setFloatingVisible(visible) {
+    if (visible) {
+      searchBox.classList.add('floating-visible');
+    } else {
+      searchBox.classList.remove('floating-visible');
+      document.getElementById('searchFieldDD')?.classList.remove('open');
+      if (document.activeElement === searchInput) {
+        searchInput.blur();
+      }
+    }
+  }
+
+  function handleScrollOrWheel(wheelDir = 0) {
+    const slotRect = searchSlot.getBoundingClientRect();
+    const slotDelta = slotRect.top - lastSlotTop; // > 0 means page scrolled UP, < 0 means page scrolled DOWN
+    lastSlotTop = slotRect.top;
+
+    const topbarEl = document.querySelector('.topbar');
+    const topbarHeight = topbarEl?.offsetHeight || 68;
+    const bottomTab = document.querySelector('.topbar-bottom-tab');
+    if (bottomTab) {
+      const activePageEl = document.querySelector('.page:not([style*="display: none"]):not([style*="display:none"])') || searchSlot;
+      const pageTop = activePageEl.getBoundingClientRect().top;
+      const isScrolledDown = pageTop < topbarHeight - 8;
+      bottomTab.classList.toggle('tab-hidden', isScrolledDown);
+    }
+
+    if (currentPage !== 'directory') {
+      searchBox.classList.remove('floating-search', 'floating-visible');
+      return;
+    }
+
+    const isPastSlot = slotRect.bottom < topbarHeight + 4;
+
+    if (!isPastSlot) {
+      searchBox.classList.remove('floating-search', 'floating-visible');
+      return;
+    }
+
+    syncSlotGeometry(slotRect);
+    searchBox.classList.add('floating-search');
+
+    if (wheelDir < 0 || slotDelta > 2) {
+      // Scrolling UP -> show search box
+      setFloatingVisible(true);
+    } else if (wheelDir > 0 || slotDelta < -2) {
+      // Scrolling DOWN -> hide search box immediately
+      setFloatingVisible(false);
+    }
+  }
+
+  window.addEventListener('scroll', () => {
+    handleScrollOrWheel(0);
+  }, { capture: true, passive: true });
+
+  window.addEventListener('wheel', (e) => {
+    if (e.deltaY < -1) {
+      handleScrollOrWheel(-1);
+    } else if (e.deltaY > 1) {
+      handleScrollOrWheel(1);
+    }
+  }, { passive: true });
+
+  window.addEventListener('resize', () => {
+    if (searchBox.classList.contains('floating-search')) {
+      syncSlotGeometry(searchSlot.getBoundingClientRect());
+    }
+  }, { passive: true });
+}
 
 async function logout() {
   try {
@@ -374,7 +462,6 @@ async function submitAdminLogin(event) {
       localStorage.setItem('portalToken', data.token);
       localStorage.setItem('portalName', data.username);
       localStorage.setItem('portalUserId', String(data.id));
-      sessionStorage.setItem('portalReturnPage', currentPage || 'directory');
       input.value = '';
       window.location.reload();
     } else {
@@ -1384,9 +1471,16 @@ document.addEventListener('click', (e) => {
 window.toggleAdminNavDropdown = toggleAdminNavDropdown;
 window.closeAdminNavDropdown = closeAdminNavDropdown;
 
+function goHomeTop() {
+  setPage('directory');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  document.documentElement?.scrollTo?.({ top: 0, behavior: 'smooth' });
+  document.body?.scrollTo?.({ top: 0, behavior: 'smooth' });
+}
+window.goHomeTop = goHomeTop;
+
 async function setPage(p) {
   currentPage = p;
-  localStorage.setItem('portalActivePage', p);
   document.getElementById('directoryPage').style.display = p === 'directory' ? '' : 'none';
   document.getElementById('departmentsPage').style.display = p === 'departments' ? '' : 'none';
   document.getElementById('meetingsPage').style.display = p === 'meetings' ? '' : 'none';
