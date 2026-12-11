@@ -1471,8 +1471,22 @@ document.addEventListener('click', (e) => {
 window.toggleAdminNavDropdown = toggleAdminNavDropdown;
 window.closeAdminNavDropdown = closeAdminNavDropdown;
 
+function resetSearchField() {
+  searchField = 'all';
+  const lbl = document.getElementById('searchFieldLabel');
+  if (lbl) lbl.textContent = 'Ümumi';
+  const opts = document.querySelectorAll('.sfd-opt');
+  opts.forEach((btn, idx) => btn.classList.toggle('active', idx === 0));
+  const inp = document.getElementById('searchInput');
+  if (inp) inp.placeholder = 'Axtar...';
+  const dd = document.getElementById('searchFieldDD');
+  if (dd) dd.classList.remove('open');
+}
+
 function goHomeTop() {
   setPage('directory');
+  resetSearchField();
+  clearFilters();
   window.scrollTo({ top: 0, behavior: 'smooth' });
   document.documentElement?.scrollTo?.({ top: 0, behavior: 'smooth' });
   document.body?.scrollTo?.({ top: 0, behavior: 'smooth' });
